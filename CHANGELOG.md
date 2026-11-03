@@ -3,6 +3,12 @@
 Canonical reference for changes, improvements, and bugfixes for the Boundary Terraform provider.
 
 ## Next
+
+### New and Improved
+
+* Adds support for disabling strict filter evaluation for OIDC managed groups.
+  ([PR](https://github.com/hashicorp/terraform-provider-boundary/pull/868))
+
 ## 1.7.0 (Nov 4th, 2026)
 
 ### New and Improved
