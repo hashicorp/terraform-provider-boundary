@@ -2,6 +2,11 @@ module github.com/hashicorp/terraform-provider-boundary
 
 go 1.26.11
 
+// TODO: Replace update with an official release of the enterprise SDK and API
+replace github.com/hashicorp/boundary-sdk/sdk => github.com/hashicorp/boundary-enterprise/sdk v0.0.36-0.20261123160413-584d22ce620d
+
+replace github.com/hashicorp/boundary-sdk/api => github.com/hashicorp/boundary-enterprise/api v0.0.40-0.20261123160413-584d22ce620d
+
 require (
 	github.com/YakDriver/regexache v0.26.0
 	github.com/hashicorp/boundary-sdk/api v0.1.6
