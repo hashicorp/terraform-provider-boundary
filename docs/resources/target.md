@@ -131,8 +131,9 @@ resource "boundary_target" "ssh_session_recording_foo" {
   injected_application_credential_source_ids = [
     boundary_credential_library_vault.foo.id
   ]
-  enable_session_recording = true
-  storage_bucket_id        = boundary_storage_bucket.aws_example
+  enable_session_recording  = true
+  storage_bucket_id         = boundary_storage_bucket.aws_example
+  enable_session_monitoring = true
 }
 
 resource "boundary_target" "rdp_foo" {
@@ -176,6 +177,7 @@ resource "boundary_target" "address_foo" {
 - `default_port` (Number) The default port for this target.
 - `description` (String) The target description.
 - `egress_worker_filter` (String) Boolean expression to filter the workers used to access this target
+- `enable_session_monitoring` (Boolean) HCP/Ent Only. Enable session monitoring for this target. Only applicable for SSH targets.
 - `enable_session_recording` (Boolean) HCP/Ent Only. Enable sessions recording for this target. Only applicable for SSH and RDP targets.
 - `host_source_ids` (Set of String) A list of host source ID's. Cannot be used alongside address.
 - `ingress_worker_filter` (String) HCP Only. Boolean expression to filter the workers a user will connect to when initiating a session against this target
