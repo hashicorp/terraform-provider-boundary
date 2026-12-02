@@ -59,6 +59,7 @@ resource "boundary_auth_method_oidc" "foo" {
   client_secret     = "foo_secret"
   max_age           = 0
   api_url_prefix    = "http://localhost:9200"
+  insecure_controller_callback = true
   idp_ca_certs   = [
 <<EOT
 %s
@@ -84,6 +85,8 @@ resource "boundary_auth_method_oidc" "foo" {
   client_id         = "foo_id_update"
   client_secret     = "foo_secret_update"
   api_url_prefix    = "http://localhost:9200"
+  loopback_listener_port       = 9000
+  insecure_controller_callback = false
   idp_ca_certs   = [
 <<EOT
 %s
@@ -127,6 +130,8 @@ func TestAccAuthMethodOidc(t *testing.T) {
 					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcClientIdKey, "foo_id"),
 					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcMaxAgeKey, "0"),
 					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcProviderTypeKey, "azure"),
+					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcLoopbackListenerPortKey, "8250"),
+					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcInsecureControllerCallbackKey, "true"),
 					testAccCheckAuthMethodAttrAryValueSet(provider, "boundary_auth_method_oidc.foo", authmethodOidcIdpCaCertsKey, []string{tpCert}),
 					testAccCheckAuthMethodAttrAryValueSet(provider, "boundary_auth_method_oidc.foo", authmethodOidcAllowedAudiencesKey, []string{"foo_aud"}),
 					testAccCheckAuthMethodAttrAryValueSet(provider, "boundary_auth_method_oidc.foo", authmethodOidcSigningAlgorithmsKey, []string{"ES256"}),
@@ -149,6 +154,8 @@ func TestAccAuthMethodOidc(t *testing.T) {
 					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcMaxAgeKey, "-1"),
 					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcProviderTypeKey, ""),
 					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcAllowInsecureIssuerKey, "true"),
+					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcLoopbackListenerPortKey, "9000"),
+					resource.TestCheckResourceAttr("boundary_auth_method_oidc.foo", authmethodOidcInsecureControllerCallbackKey, "false"),
 					testAccCheckAuthMethodAttrAryValueSet(provider, "boundary_auth_method_oidc.foo", authmethodOidcIdpCaCertsKey, []string{fooAuthMethodOidcCaCerts}),
 					testAccCheckAuthMethodAttrAryValueSet(provider, "boundary_auth_method_oidc.foo", authmethodOidcAllowedAudiencesKey, []string{"foo_aud_update"}),
 					testAccCheckAuthMethodAttrAryValueSet(provider, "boundary_auth_method_oidc.foo", authmethodOidcPromptsKey, []string{"consent", "select_account"}),

@@ -6,6 +6,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/hashicorp/boundary-sdk/api"
@@ -32,6 +33,8 @@ const (
 	authmethodOidcPromptsKey                           = "prompts"
 	authmethodOidcProviderTypeKey                      = "provider_type"
 	authmethodOidcAllowInsecureIssuerKey               = "allow_insecure_issuer"
+	authmethodOidcLoopbackListenerPortKey              = "loopback_listener_port"
+	authmethodOidcInsecureControllerCallbackKey        = "insecure_controller_callback"
 
 	// computed-only parameters
 	authmethodOidcCallbackUrlKey      = "callback_url"
@@ -47,6 +50,7 @@ func resourceAuthMethodOidc() *schema.Resource {
 		ReadContext:   resourceAuthMethodOidcRead,
 		UpdateContext: resourceAuthMethodOidcUpdate,
 		DeleteContext: resourceAuthMethodOidcDelete,
+		CustomizeDiff: resourceAuthMethodOidcCustomizeDiff,
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
@@ -198,6 +202,18 @@ func resourceAuthMethodOidc() *schema.Resource {
 				Type:        schema.TypeBool,
 				Optional:    true,
 			},
+			authmethodOidcLoopbackListenerPortKey: {
+				Description: "The local port the Boundary CLI listens on for the OIDC callback during login. Only used when insecure_controller_callback is false. Defaults to 8250.",
+				Type:        schema.TypeInt,
+				Optional:    true,
+				Default:     8250,
+			},
+			authmethodOidcInsecureControllerCallbackKey: {
+				Description: "When true, login uses the controller callback instead of a local CLI listener, which is needed for remote or headless logins. New auth methods default to false and existing auth methods are migrated to true.",
+				Type:        schema.TypeBool,
+				Optional:    true,
+				Computed:    true,
+			},
 
 			TypeKey: {
 				Description: "The type of auth method; hardcoded.",
@@ -268,6 +284,16 @@ func setFromOidcAuthMethodResponseMap(d *schema.ResourceData, raw map[string]int
 
 		if val, ok := attrs[authmethodOidcPromptsKey]; ok {
 			d.Set(authmethodOidcPromptsKey, val.([]interface{}))
+		}
+
+		if p, ok := attrs[authmethodOidcLoopbackListenerPortKey]; ok {
+			port := p.(json.Number)
+			portInt, _ := port.Int64()
+			d.Set(authmethodOidcLoopbackListenerPortKey, portInt)
+		}
+
+		if p, ok := attrs[authmethodOidcInsecureControllerCallbackKey]; ok {
+			d.Set(authmethodOidcInsecureControllerCallbackKey, p.(bool))
 		}
 
 		if val, ok := attrs[authmethodOidcProviderTypeKey]; ok {
@@ -372,6 +398,14 @@ func resourceAuthMethodOidcCreate(ctx context.Context, d *schema.ResourceData, m
 
 	if providerType, ok := d.GetOk(authmethodOidcProviderTypeKey); ok {
 		opts = append(opts, authmethods.WithOidcAuthMethodProviderType(providerType.(string)))
+	}
+
+	if port, ok := d.GetOk(authmethodOidcLoopbackListenerPortKey); ok {
+		opts = append(opts, authmethods.WithOidcAuthMethodLoopbackListenerPort(uint32(port.(int))))
+	}
+
+	if insecure, ok := d.GetOk(authmethodOidcInsecureControllerCallbackKey); ok {
+		opts = append(opts, authmethods.WithOidcAuthMethodInsecureControllerCallback(insecure.(bool)))
 	}
 
 	nameVal, ok := d.GetOk(NameKey)
@@ -611,6 +645,17 @@ func resourceAuthMethodOidcUpdate(ctx context.Context, d *schema.ResourceData, m
 			opts = append(opts, authmethods.DefaultOidcAuthMethodProviderType())
 		}
 	}
+	if d.HasChange(authmethodOidcLoopbackListenerPortKey) {
+		if port, ok := d.GetOk(authmethodOidcLoopbackListenerPortKey); ok {
+			opts = append(opts, authmethods.WithOidcAuthMethodLoopbackListenerPort(uint32(port.(int))))
+		} else {
+			opts = append(opts, authmethods.DefaultOidcAuthMethodLoopbackListenerPort())
+		}
+	}
+	if d.HasChange(authmethodOidcInsecureControllerCallbackKey) {
+		// Send the explicit value so changing true to false turns insecure mode off.
+		opts = append(opts, authmethods.WithOidcAuthMethodInsecureControllerCallback(d.Get(authmethodOidcInsecureControllerCallbackKey).(bool)))
+	}
 
 	if len(opts) > 0 {
 		opts = append(opts, authmethods.WithAutomaticVersioning(true))
@@ -648,6 +693,20 @@ func resourceAuthMethodOidcDelete(ctx context.Context, d *schema.ResourceData, m
 	_, err := amClient.Delete(ctx, d.Id())
 	if err != nil {
 		return diag.Errorf("error deleting auth method: %v", err)
+	}
+
+	return nil
+}
+
+func resourceAuthMethodOidcCustomizeDiff(_ context.Context, rd *schema.ResourceDiff, _ interface{}) error {
+	// Existing auth methods are migrated to true to keep backward compatibility, and new auth methods default to false.
+	// New auth methods need to show in the plan that the default is false when it isn't set.
+	if rd.Id() != "" || !rd.GetRawConfig().GetAttr(authmethodOidcInsecureControllerCallbackKey).IsNull() {
+		return nil
+	}
+
+	if err := rd.SetNew(authmethodOidcInsecureControllerCallbackKey, false); err != nil {
+		return fmt.Errorf("failed to set default %s: %w", authmethodOidcInsecureControllerCallbackKey, err)
 	}
 
 	return nil
