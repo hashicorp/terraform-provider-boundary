@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/boundary-sdk/api/scopes"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 const (
@@ -40,6 +41,9 @@ const (
 	authmethodOidcCallbackUrlKey      = "callback_url"
 	authmethodOidcClientSecretHmacKey = "client_secret_hmac"
 	authmethodOidcStateKey            = "state"
+
+	// Boundary's default loopback listener port for new auth methods.
+	authmethodOidcDefaultLoopbackListenerPort = 8250
 )
 
 func resourceAuthMethodOidc() *schema.Resource {
@@ -203,10 +207,11 @@ func resourceAuthMethodOidc() *schema.Resource {
 				Optional:    true,
 			},
 			authmethodOidcLoopbackListenerPortKey: {
-				Description: "The local port the Boundary CLI listens on for the OIDC callback during login. Only used when insecure_controller_callback is false. Defaults to 8250.",
-				Type:        schema.TypeInt,
-				Optional:    true,
-				Default:     8250,
+				Description:  "The local port the Boundary CLI listens on for the OIDC callback during login. Only used when insecure_controller_callback is false. Defaults to 8250. The existing value is kept if this is removed from configuration.",
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: validation.IntBetween(1, 65535),
 			},
 			authmethodOidcInsecureControllerCallbackKey: {
 				Description: "When true, login uses the controller callback instead of a local CLI listener, which is needed for remote or headless logins. New auth methods default to false and existing auth methods are migrated to true.",
@@ -400,7 +405,8 @@ func resourceAuthMethodOidcCreate(ctx context.Context, d *schema.ResourceData, m
 		opts = append(opts, authmethods.WithOidcAuthMethodProviderType(providerType.(string)))
 	}
 
-	if port, ok := d.GetOk(authmethodOidcLoopbackListenerPortKey); ok {
+	// The default port isn't sent so Boundary applies its own default.
+	if port, ok := d.GetOk(authmethodOidcLoopbackListenerPortKey); ok && port.(int) != authmethodOidcDefaultLoopbackListenerPort {
 		opts = append(opts, authmethods.WithOidcAuthMethodLoopbackListenerPort(uint32(port.(int))))
 	}
 
@@ -648,8 +654,6 @@ func resourceAuthMethodOidcUpdate(ctx context.Context, d *schema.ResourceData, m
 	if d.HasChange(authmethodOidcLoopbackListenerPortKey) {
 		if port, ok := d.GetOk(authmethodOidcLoopbackListenerPortKey); ok {
 			opts = append(opts, authmethods.WithOidcAuthMethodLoopbackListenerPort(uint32(port.(int))))
-		} else {
-			opts = append(opts, authmethods.DefaultOidcAuthMethodLoopbackListenerPort())
 		}
 	}
 	if d.HasChange(authmethodOidcInsecureControllerCallbackKey) {
@@ -699,14 +703,23 @@ func resourceAuthMethodOidcDelete(ctx context.Context, d *schema.ResourceData, m
 }
 
 func resourceAuthMethodOidcCustomizeDiff(_ context.Context, rd *schema.ResourceDiff, _ interface{}) error {
-	// Existing auth methods are migrated to true to keep backward compatibility, and new auth methods default to false.
-	// New auth methods need to show in the plan that the default is false when it isn't set.
-	if rd.Id() != "" || !rd.GetRawConfig().GetAttr(authmethodOidcInsecureControllerCallbackKey).IsNull() {
+	// Existing auth methods keep the values stored in Boundary, including migrated values.
+	if rd.Id() != "" {
 		return nil
 	}
 
-	if err := rd.SetNew(authmethodOidcInsecureControllerCallbackKey, false); err != nil {
-		return fmt.Errorf("failed to set default %s: %w", authmethodOidcInsecureControllerCallbackKey, err)
+	// New auth methods default to false. Show it in the plan when it isn't set.
+	if rd.GetRawConfig().GetAttr(authmethodOidcInsecureControllerCallbackKey).IsNull() {
+		if err := rd.SetNew(authmethodOidcInsecureControllerCallbackKey, false); err != nil {
+			return fmt.Errorf("failed to set default %s: %w", authmethodOidcInsecureControllerCallbackKey, err)
+		}
+	}
+
+	// New auth methods default to port 8250. Show it in the plan when it isn't set.
+	if rd.GetRawConfig().GetAttr(authmethodOidcLoopbackListenerPortKey).IsNull() {
+		if err := rd.SetNew(authmethodOidcLoopbackListenerPortKey, authmethodOidcDefaultLoopbackListenerPort); err != nil {
+			return fmt.Errorf("failed to set default %s: %w", authmethodOidcLoopbackListenerPortKey, err)
+		}
 	}
 
 	return nil
