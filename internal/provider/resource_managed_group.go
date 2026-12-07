@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/hashicorp/boundary-sdk/api"
@@ -14,7 +15,8 @@ import (
 )
 
 const (
-	managedGroupFilterKey = "filter"
+	managedGroupFilterKey                        = "filter"
+	managedGroupDisableStrictFilterEvaluationKey = "disable_strict_filter_evaluation"
 )
 
 func resourceManagedGroup() *schema.Resource {
@@ -25,6 +27,7 @@ func resourceManagedGroup() *schema.Resource {
 		ReadContext:   resourceManagedGroupRead,
 		UpdateContext: resourceManagedGroupUpdate,
 		DeleteContext: resourceManagedGroupDelete,
+		CustomizeDiff: resourceManagedGroupCustomizeDiff,
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
@@ -56,6 +59,12 @@ func resourceManagedGroup() *schema.Resource {
 				Type:        schema.TypeString,
 				Required:    true,
 			},
+			managedGroupDisableStrictFilterEvaluationKey: {
+				Description: "Disables strict evaluation of the filter expression for this managed group. Defaults to false on create, and the existing value is kept if this is removed from configuration.",
+				Type:        schema.TypeBool,
+				Optional:    true,
+				Computed:    true,
+			},
 		},
 	}
 }
@@ -75,6 +84,11 @@ func setFromManagedGroupResponseMap(d *schema.ResourceData, raw map[string]inter
 		attrs := attrsVal.(map[string]interface{})
 		if v, ok := attrs[managedGroupFilterKey]; ok {
 			if err := d.Set(managedGroupFilterKey, v); err != nil {
+				return err
+			}
+		}
+		if v, ok := attrs[managedGroupDisableStrictFilterEvaluationKey]; ok {
+			if err := d.Set(managedGroupDisableStrictFilterEvaluationKey, v); err != nil {
 				return err
 			}
 		}
@@ -114,6 +128,8 @@ func resourceManagedGroupCreate(ctx context.Context, d *schema.ResourceData, met
 		str := v.(string)
 		opts = append(opts, managedgroups.WithOidcManagedGroupFilter(str))
 	}
+
+	opts = append(opts, managedgroups.WithOidcManagedGroupDisableStrictFilterEvaluation(d.Get(managedGroupDisableStrictFilterEvaluationKey).(bool)))
 
 	grp, err := grpClient.Create(ctx, authMethodId, opts...)
 	if err != nil {
@@ -190,6 +206,10 @@ func resourceManagedGroupUpdate(ctx context.Context, d *schema.ResourceData, met
 		}
 	}
 
+	if d.HasChange(managedGroupDisableStrictFilterEvaluationKey) {
+		opts = append(opts, managedgroups.WithOidcManagedGroupDisableStrictFilterEvaluation(d.Get(managedGroupDisableStrictFilterEvaluationKey).(bool)))
+	}
+
 	if len(opts) > 0 {
 		opts = append(opts, managedgroups.WithAutomaticVersioning(true))
 		_, err := grpClient.Update(ctx, d.Id(), 0, opts...)
@@ -224,6 +244,21 @@ func resourceManagedGroupDelete(ctx context.Context, d *schema.ResourceData, met
 	_, err := grpClient.Delete(ctx, d.Id())
 	if err != nil {
 		return diag.Errorf("error calling delete managed group: %s", err.Error())
+	}
+
+	return nil
+}
+
+func resourceManagedGroupCustomizeDiff(_ context.Context, rd *schema.ResourceDiff, _ interface{}) error {
+	// Legacy groups are migrated to true to keep backward compatibility, and new groups default to false.
+	// New groups need to show in the state change that the default is false when it isn't set.
+	if rd.Id() != "" || !rd.GetRawConfig().GetAttr(managedGroupDisableStrictFilterEvaluationKey).IsNull() {
+		return nil
+	}
+
+	// Show false in the plan when a new group has no configured value.
+	if err := rd.SetNew(managedGroupDisableStrictFilterEvaluationKey, false); err != nil {
+		return fmt.Errorf("failed to set default %s: %w", managedGroupDisableStrictFilterEvaluationKey, err)
 	}
 
 	return nil

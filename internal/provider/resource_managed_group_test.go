@@ -37,10 +37,28 @@ resource "boundary_managed_group" "foo" {
 
 	fooManagedGroupUpdate = fmt.Sprintf(`
 resource "boundary_managed_group" "foo" {
+	name                             = "%s"
+	description                      = "%s"
+	auth_method_id                   = boundary_auth_method_oidc.foo.id
+	filter                           = "name == \"bar\""
+	disable_strict_filter_evaluation = true
+}`, managedGroupName+managedGroupUpdate, managedGroupDescription+managedGroupUpdate)
+
+	fooManagedGroupUpdateWithoutStrictFilter = fmt.Sprintf(`
+resource "boundary_managed_group" "foo" {
 	name           = "%s"
 	description    = "%s"
 	auth_method_id = boundary_auth_method_oidc.foo.id
 	filter         = "name == \"bar\""
+}`, managedGroupName+managedGroupUpdate, managedGroupDescription+managedGroupUpdate)
+
+	fooManagedGroupUpdateEnableStrictFilter = fmt.Sprintf(`
+resource "boundary_managed_group" "foo" {
+	name                             = "%s"
+	description                      = "%s"
+	auth_method_id                   = boundary_auth_method_oidc.foo.id
+	filter                           = "name == \"bar\""
+	disable_strict_filter_evaluation = false
 }`, managedGroupName+managedGroupUpdate, managedGroupDescription+managedGroupUpdate)
 )
 
@@ -67,6 +85,7 @@ func TestAccManagedGroup(t *testing.T) {
 					resource.TestCheckResourceAttr("boundary_managed_group.foo", DescriptionKey, managedGroupDescription),
 					resource.TestCheckResourceAttr("boundary_managed_group.foo", NameKey, managedGroupName),
 					resource.TestCheckResourceAttr("boundary_managed_group.foo", managedGroupFilterKey, `name == "foo"`),
+					resource.TestCheckResourceAttr("boundary_managed_group.foo", managedGroupDisableStrictFilterEvaluationKey, "false"),
 				),
 			},
 			importStep("boundary_managed_group.foo"),
@@ -78,8 +97,24 @@ func TestAccManagedGroup(t *testing.T) {
 					resource.TestCheckResourceAttr("boundary_managed_group.foo", DescriptionKey, managedGroupDescription+managedGroupUpdate),
 					resource.TestCheckResourceAttr("boundary_managed_group.foo", NameKey, managedGroupName+managedGroupUpdate),
 					resource.TestCheckResourceAttr("boundary_managed_group.foo", managedGroupFilterKey, `name == "bar"`),
+					resource.TestCheckResourceAttr("boundary_managed_group.foo", managedGroupDisableStrictFilterEvaluationKey, "true"),
 				),
 			},
+			importStep("boundary_managed_group.foo"),
+			{
+				// test removing the attribute preserves the true value set by the earlier update
+				Config:   testConfig(url, fooOrg(suffix), createConfig, fooManagedGroupUpdateWithoutStrictFilter),
+				PlanOnly: true,
+			},
+			{
+				// test update with strict filter evaluation re-enabled
+				Config: testConfig(url, fooOrg(suffix), createConfig, fooManagedGroupUpdateEnableStrictFilter),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckManagedGroupResourceExists(provider, "boundary_managed_group.foo"),
+					resource.TestCheckResourceAttr("boundary_managed_group.foo", managedGroupDisableStrictFilterEvaluationKey, "false"),
+				),
+			},
+			importStep("boundary_managed_group.foo"),
 		},
 	})
 }
