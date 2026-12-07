@@ -22,6 +22,7 @@ const (
 	targetDefaultPortKey                    = "default_port"
 	targetDefaultClientPortKey              = "default_client_port"
 	targetEnableSessionRecordingKey         = "enable_session_recording"
+	targetEnableSessionMonitoringKey        = "enable_session_monitoring"
 	targetSessionMaxSecondsKey              = "session_max_seconds"
 	targetSessionConnectionLimitKey         = "session_connection_limit"
 	targetStorageBucketIdKey                = "storage_bucket_id"
@@ -141,6 +142,11 @@ func resourceTarget() *schema.Resource {
 				Type:        schema.TypeBool,
 				Optional:    true,
 			},
+			targetEnableSessionMonitoringKey: {
+				Description: "HCP/Ent Only. Enable session monitoring for this target. Only applicable for SSH targets.",
+				Type:        schema.TypeBool,
+				Optional:    true,
+			},
 			targetStorageBucketIdKey: {
 				Description: "HCP/Ent Only. Storage bucket for this target. Only applicable for SSH and RDP targets.",
 				Type:        schema.TypeString,
@@ -223,6 +229,15 @@ func setFromTargetResponseMap(d *schema.ResourceData, raw map[string]interface{}
 					}
 				}
 			}
+
+			// Session monitoring features (only for SSH targets)
+			if typeStr == targetTypeSsh {
+				if sessionMonitoringVal, ok := attrs[targetEnableSessionMonitoringKey].(bool); ok {
+					if err := d.Set(targetEnableSessionMonitoringKey, sessionMonitoringVal); err != nil {
+						return err
+					}
+				}
+			}
 		}
 	}
 
@@ -297,9 +312,10 @@ func resourceTargetCreate(ctx context.Context, d *schema.ResourceData, meta inte
 		}
 	}
 
+	var enableSessionRecordingBool bool
 	enableSessionRecordingVal, ok := d.GetOk(targetEnableSessionRecordingKey)
 	if ok {
-		enableSessionRecordingBool := enableSessionRecordingVal.(bool)
+		enableSessionRecordingBool = enableSessionRecordingVal.(bool)
 		switch typeStr {
 		case targetTypeSsh:
 			opts = append(opts, targets.WithSshTargetEnableSessionRecording(enableSessionRecordingBool))
@@ -317,6 +333,21 @@ func resourceTargetCreate(ctx context.Context, d *schema.ResourceData, meta inte
 		case targetTypeRdp:
 			opts = append(opts, targets.WithRdpTargetStorageBucketId(storageBucketIdStr))
 		}
+	}
+
+	// Session monitoring requires session recording to be enabled for SSH targets
+	enableSessionMonitoringVal, ok := d.GetOk(targetEnableSessionMonitoringKey)
+	if ok {
+		enableSessionMonitoringBool := enableSessionMonitoringVal.(bool)
+		if typeStr != targetTypeSsh {
+			return diag.Errorf("target type not supported for session monitoring")
+		}
+
+		if !enableSessionRecordingBool && enableSessionMonitoringBool {
+			return diag.Errorf("cannot enable session monitoring when session recording is disabled")
+		}
+
+		opts = append(opts, targets.WithSshTargetEnableSessionMonitoring(enableSessionMonitoringBool))
 	}
 
 	sessionMaxSecondsVal, ok := d.GetOk(targetSessionMaxSecondsKey)
@@ -476,6 +507,16 @@ func resourceTargetUpdate(ctx context.Context, d *schema.ResourceData, meta inte
 		return diag.Errorf("invalid type provided")
 	}
 
+	// Early check to ensure session monitoring is not enabled without session recording
+	if d.HasChange(targetEnableSessionRecordingKey) || d.HasChange(targetEnableSessionMonitoringKey) {
+		recordingEnabled := d.Get(targetEnableSessionRecordingKey).(bool)
+		monitoringEnabled := d.Get(targetEnableSessionMonitoringKey).(bool)
+
+		if monitoringEnabled && !recordingEnabled {
+			return diag.Errorf("session monitoring requires session recording")
+		}
+	}
+
 	var name *string
 	if d.HasChange(NameKey) {
 		opts = append(opts, targets.DefaultName())
@@ -539,6 +580,22 @@ func resourceTargetUpdate(ctx context.Context, d *schema.ResourceData, meta inte
 				storageBucket = &storageBucketStr
 				opts = append(opts, targets.WithRdpTargetStorageBucketId(storageBucketStr))
 			}
+		}
+	}
+
+	var enableSessionMonitoring *bool
+	if d.HasChange(targetEnableSessionMonitoringKey) {
+		switch typeStr {
+		case targetTypeSsh:
+			opts = append(opts, targets.WithSshTargetEnableSessionMonitoring(false))
+			enableSessionMonitoringVal, ok := d.GetOk(targetEnableSessionMonitoringKey)
+			if ok {
+				enableSessionMonitoringBool := enableSessionMonitoringVal.(bool)
+				enableSessionMonitoring = &enableSessionMonitoringBool
+				opts = append(opts, targets.WithSshTargetEnableSessionMonitoring(enableSessionMonitoringBool))
+			}
+		default:
+			return diag.Errorf("session monitoring is only supported for SSH targets")
 		}
 	}
 
@@ -761,6 +818,11 @@ func resourceTargetUpdate(ctx context.Context, d *schema.ResourceData, meta inte
 	}
 	if d.HasChange(targetStorageBucketIdKey) {
 		if err := d.Set(targetStorageBucketIdKey, storageBucket); err != nil {
+			return diag.FromErr(err)
+		}
+	}
+	if d.HasChange(targetEnableSessionMonitoringKey) {
+		if err := d.Set(targetEnableSessionMonitoringKey, enableSessionMonitoring); err != nil {
 			return diag.FromErr(err)
 		}
 	}

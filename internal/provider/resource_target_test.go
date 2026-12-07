@@ -155,6 +155,50 @@ resource "boundary_target" "foo" {
 	]
 }`, fooTargetDescription)
 
+	fooTargetSessionMonitoring = `
+resource "boundary_target" "session_monitoring" {
+	name                       = "session-monitoring"
+	type                       = "ssh"
+	scope_id                   = boundary_scope.proj1.id
+	address                    = "127.0.0.1"
+	default_port               = 22
+	enable_session_recording  = true
+	enable_session_monitoring = true
+}`
+
+	fooTargetSessionMonitoringRecordingEnabled = `
+resource "boundary_target" "session_monitoring" {
+	name                       = "session-monitoring"
+	type                       = "ssh"
+	scope_id                   = boundary_scope.proj1.id
+	address                    = "127.0.0.1"
+	default_port               = 22
+	enable_session_recording  = true
+	enable_session_monitoring = false
+}`
+
+	fooTargetSessionMonitoringDisabled = `
+resource "boundary_target" "session_monitoring" {
+	name                       = "session-monitoring"
+	type                       = "ssh"
+	scope_id                   = boundary_scope.proj1.id
+	address                    = "127.0.0.1"
+	default_port               = 22
+	enable_session_recording  = false
+	enable_session_monitoring = false
+}`
+
+	fooTargetSessionMonitoringInvalid = `
+resource "boundary_target" "session_monitoring" {
+	name                       = "session-monitoring"
+	type                       = "ssh"
+	scope_id                   = boundary_scope.proj1.id
+	address                    = "127.0.0.1"
+	default_port               = 22
+	enable_session_recording  = false
+	enable_session_monitoring = true
+}`
+
 	fooTargetWithIPAddress = fmt.Sprintf(`
 resource "boundary_target" "foo" {
 	name                = "test"
@@ -243,10 +287,15 @@ func TestAccTarget(t *testing.T) {
 		CheckDestroy:      testAccCheckTargetResourceDestroy(t, provider),
 		Steps: []resource.TestStep{
 			{
+				Config:      testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTarget, fooTargetSessionMonitoringInvalid),
+				ExpectError: regexp.MustCompile(`cannot enable session monitoring when session recording is disabled`),
+			},
+			{
 				// test create
-				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTarget),
+				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTarget, fooTargetSessionMonitoring),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckTargetResourceExists(provider, "boundary_target.foo"),
+					testAccCheckTargetResourceExists(provider, "boundary_target.session_monitoring"),
 					resource.TestCheckResourceAttr("boundary_target.foo", DescriptionKey, fooTargetDescription),
 					resource.TestCheckResourceAttr("boundary_target.foo", NameKey, "test"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetDefaultPortKey, "22"),
@@ -254,46 +303,65 @@ func TestAccTarget(t *testing.T) {
 					resource.TestCheckResourceAttr("boundary_target.foo", targetSessionMaxSecondsKey, "6000"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetSessionConnectionLimitKey, "6"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetWorkerEgressFilterKey, `type == "foo"`),
+					resource.TestCheckResourceAttr("boundary_target.session_monitoring", targetEnableSessionRecordingKey, "true"),
+					resource.TestCheckResourceAttr("boundary_target.session_monitoring", targetEnableSessionMonitoringKey, "true"),
 					testAccCheckTargetResourceHostSource(provider, "boundary_target.foo", []string{"boundary_host_set.foo"}),
 					testAccCheckTargetResourceBrokeredCredSources(provider, "boundary_target.foo", []string{"boundary_credential_library_vault.foo"}),
 				),
 			},
 			importStep("boundary_target.foo"),
+			importStep("boundary_target.session_monitoring"),
+			{
+				Config:      testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTarget, fooTargetSessionMonitoringInvalid),
+				ExpectError: regexp.MustCompile(`session monitoring requires session recording`),
+			},
 			{
 				// test update
-				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTargetUpdate),
+				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTargetUpdate, fooTargetSessionMonitoringRecordingEnabled),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckTargetResourceExists(provider, "boundary_target.foo"),
+					testAccCheckTargetResourceExists(provider, "boundary_target.session_monitoring"),
 					resource.TestCheckResourceAttr("boundary_target.foo", DescriptionKey, fooTargetDescriptionUpdate),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetDefaultPortKey, "80"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetDefaultClientPortKey, "8022"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetSessionMaxSecondsKey, "7000"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetSessionConnectionLimitKey, "7"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetWorkerEgressFilterKey, `type == "bar"`),
+					resource.TestCheckResourceAttr("boundary_target.session_monitoring", targetEnableSessionRecordingKey, "true"),
+					resource.TestCheckResourceAttr("boundary_target.session_monitoring", targetEnableSessionMonitoringKey, "false"),
 					testAccCheckTargetResourceHostSource(provider, "boundary_target.foo", []string{"boundary_host_set.bar"}),
 					testAccCheckTargetResourceBrokeredCredSources(provider, "boundary_target.foo", []string{"boundary_credential_library_vault.bar"}),
 				),
 			},
 			importStep("boundary_target.foo"),
+			importStep("boundary_target.session_monitoring"),
 			{
 				// test unset hosts and cred sources
-				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTargetUpdateUnsetHostAndCredSources),
+				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTargetUpdateUnsetHostAndCredSources, fooTargetSessionMonitoringDisabled),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckTargetResourceExists(provider, "boundary_target.foo"),
+					testAccCheckTargetResourceExists(provider, "boundary_target.session_monitoring"),
 					resource.TestCheckResourceAttr("boundary_target.foo", DescriptionKey, fooTargetDescriptionUpdate),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetDefaultPortKey, "80"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetDefaultClientPortKey, "8022"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetSessionMaxSecondsKey, "7000"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetSessionConnectionLimitKey, "7"),
 					resource.TestCheckResourceAttr("boundary_target.foo", targetWorkerEgressFilterKey, `type == "bar"`),
+					resource.TestCheckResourceAttr("boundary_target.session_monitoring", targetEnableSessionRecordingKey, "false"),
+					resource.TestCheckResourceAttr("boundary_target.session_monitoring", targetEnableSessionMonitoringKey, "false"),
 					testAccCheckTargetResourceHostSource(provider, "boundary_target.foo", nil),
 					testAccCheckTargetResourceBrokeredCredSources(provider, "boundary_target.foo", nil),
 				),
 			},
 			importStep("boundary_target.foo"),
+			importStep("boundary_target.session_monitoring"),
+			{
+				Config:      testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooBarHostSet, fooTargetUpdateUnsetHostAndCredSources, fooTargetSessionMonitoringInvalid),
+				ExpectError: regexp.MustCompile(`session monitoring requires session recording`),
+			},
 			{
 				// test updating state file when the target is created, but fails on associating an invalid injected credential source to a tcp target type
-				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooTargetPartialSuccess),
+				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooTargetPartialSuccess, fooTargetSessionMonitoringDisabled),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckTargetResourceExists(provider, "boundary_target.foo"),
 					resource.TestCheckResourceAttr("boundary_target.foo", DescriptionKey, ""),
@@ -307,9 +375,10 @@ func TestAccTarget(t *testing.T) {
 				ExpectError: regexp.MustCompile("Unable to set credential sources in target: tcp.VetCredentialSources: tcp.Target only supports credential purpose"),
 			},
 			importStep("boundary_target.foo", targetInjectedAppCredentialSourceIdsKey),
+			importStep("boundary_target.session_monitoring"),
 			{
 				// test resolving invalid injected credential source error without raising duplicate name error, due to state file not being in sync.
-				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooTargetUpdateUnsetHostAndCredSources),
+				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, fooBarCredLibs, fooTargetUpdateUnsetHostAndCredSources, fooTargetSessionMonitoringDisabled),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckTargetResourceExists(provider, "boundary_target.foo"),
 					resource.TestCheckResourceAttr("boundary_target.foo", DescriptionKey, fooTargetDescriptionUpdate),
@@ -324,6 +393,7 @@ func TestAccTarget(t *testing.T) {
 				),
 			},
 			importStep("boundary_target.foo"),
+			importStep("boundary_target.session_monitoring"),
 		},
 	})
 }

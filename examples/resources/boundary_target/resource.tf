@@ -116,8 +116,9 @@ resource "boundary_target" "ssh_session_recording_foo" {
   injected_application_credential_source_ids = [
     boundary_credential_library_vault.foo.id
   ]
-  enable_session_recording = true
-  storage_bucket_id        = boundary_storage_bucket.aws_example
+  enable_session_recording  = true
+  storage_bucket_id         = boundary_storage_bucket.aws_example
+  enable_session_monitoring = true
 }
 
 resource "boundary_target" "rdp_foo" {
