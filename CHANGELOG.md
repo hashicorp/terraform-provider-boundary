@@ -6,6 +6,7 @@ Canonical reference for changes, improvements, and bugfixes for the Boundary Ter
 
 ### New and Improved
 
+* Adds support for Entra username/password credentials.
 * Adds support for disabling strict filter evaluation for OIDC managed groups.
   ([PR](https://github.com/hashicorp/terraform-provider-boundary/pull/868))
 
