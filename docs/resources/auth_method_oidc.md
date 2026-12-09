@@ -102,8 +102,10 @@ resource "boundary_auth_method_oidc" "oidc_with_insecure_issuer" {
 - `description` (String) The auth method description.
 - `disable_discovered_config_validation` (Boolean) Disables validation logic ensuring that the OIDC provider's information from its discovery endpoint matches the information here. The validation is only performed at create or update time.
 - `idp_ca_certs` (List of String) A list of CA certificates to trust when validating the IdP's token signatures.
+- `insecure_controller_callback` (Boolean) When true, login uses the controller callback instead of a local CLI listener, which is needed for remote or headless logins. New auth methods default to false and existing auth methods are migrated to true.
 - `is_primary_for_scope` (Boolean) When true, makes this auth method the primary auth method for the scope in which it resides. The primary auth method for a scope means the user will be automatically created when they login using an OIDC account.
 - `issuer` (String) The issuer corresponding to the provider, which must match the issuer field in generated tokens.
+- `loopback_listener_port` (Number) The local port the Boundary CLI listens on for the OIDC callback during login. Only used when insecure_controller_callback is false. Defaults to 8250. The existing value is kept if this is removed from configuration.
 - `max_age` (Number) The max age to provide to the provider, indicating how much time is allowed to have passed since the last authentication before the user is challenged again. A value of 0 sets an immediate requirement for all users to reauthenticate, and an unset maxAge results in a Terraform value of -1 and the default TTL of the chosen OIDC will be used.
 - `name` (String) The auth method name. Defaults to the resource name.
 - `prompts` (List of String) The prompts passed to the identity provider to determine whether to prompt the end-user for reauthentication, account selection or consent. Please note the values passed are case-sensitive. The valid values are: `none`, `login`, `consent` and `select_account`.
