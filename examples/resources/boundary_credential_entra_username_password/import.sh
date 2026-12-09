@@ -1,0 +1,1 @@
+terraform import boundary_credential_entra_username_password.example_entra_username_password <my-id>

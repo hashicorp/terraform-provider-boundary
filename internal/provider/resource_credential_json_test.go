@@ -146,6 +146,7 @@ const (
 	sshPrivateKeyCredentialType          credentialType = "boundary_credential_ssh_private_key"
 	usernamePasswordCredentialType       credentialType = "boundary_credential_username_password"
 	usernamePasswordDomainCredentialType credentialType = "boundary_credential_username_password_domain"
+	entraUsernamePasswordCredentialType  credentialType = "boundary_credential_entra_username_password"
 	passwordCredentialType               credentialType = "boundary_credential_password"
 )
 

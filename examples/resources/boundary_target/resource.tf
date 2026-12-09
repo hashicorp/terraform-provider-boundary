@@ -120,6 +120,20 @@ resource "boundary_target" "ssh_session_recording_foo" {
   storage_bucket_id        = boundary_storage_bucket.aws_example
 }
 
+resource "boundary_credential_store_static" "rdp" {
+  name        = "rdp"
+  description = "Static credential store for an RDP target"
+  scope_id    = boundary_scope.project.id
+}
+
+resource "boundary_credential_entra_username_password" "rdp" {
+  name                = "rdp_entra"
+  description         = "Entra credential injected into an RDP target"
+  credential_store_id = boundary_credential_store_static.rdp.id
+  username            = "jane.doe@contoso.onmicrosoft.com"
+  password            = "my-password"
+}
+
 resource "boundary_target" "rdp_foo" {
   name         = "rdp_foo"
   description  = "RDP target"
@@ -130,7 +144,7 @@ resource "boundary_target" "rdp_foo" {
     boundary_host_set_static.foo.id
   ]
   injected_application_credential_source_ids = [
-    boundary_credential_library_vault.foo.id
+    boundary_credential_entra_username_password.rdp.id
   ]
   egress_worker_filter = "\"egress\" in \"/tags/type\""
 }

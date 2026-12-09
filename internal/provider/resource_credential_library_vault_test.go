@@ -20,18 +20,19 @@ import (
 )
 
 const (
-	vaultCredResc                 = "boundary_credential_library_vault.example"
-	vaultCredTypedResc            = "boundary_credential_library_vault.typed_example"
-	vaultCredUsernamePasswordResc = "boundary_credential_library_vault.username_password_mapping_override"
-	vaultCredSshPrivateKeyResc    = "boundary_credential_library_vault.ssh_private_key_mapping_override"
-	vaultCredLibName              = "foo"
-	vaultCredLibNameOverride      = "base foo"
-	vaultCredLibDesc              = "the foo"
-	vaultCredLibPath              = "/foo/bar"
-	vaultCredLibMethodGet         = "GET"
-	vaultCredLibMethodPost        = "POST"
-	vaultCredLibRequestBody       = "foobar"
-	vaultCredLibStringUpdate      = "_random"
+	vaultCredResc                      = "boundary_credential_library_vault.example"
+	vaultCredTypedResc                 = "boundary_credential_library_vault.typed_example"
+	vaultCredUsernamePasswordResc      = "boundary_credential_library_vault.username_password_mapping_override"
+	vaultCredEntraUsernamePasswordResc = "boundary_credential_library_vault.entra_username_password_mapping_override"
+	vaultCredSshPrivateKeyResc         = "boundary_credential_library_vault.ssh_private_key_mapping_override"
+	vaultCredLibName                   = "foo"
+	vaultCredLibNameOverride           = "base foo"
+	vaultCredLibDesc                   = "the foo"
+	vaultCredLibPath                   = "/foo/bar"
+	vaultCredLibMethodGet              = "GET"
+	vaultCredLibMethodPost             = "POST"
+	vaultCredLibRequestBody            = "foobar"
+	vaultCredLibStringUpdate           = "_random"
 )
 
 var vaultCredLibResource = fmt.Sprintf(`
@@ -116,6 +117,23 @@ var vaultUsernamePasswordMappingOverrideCredLibResourceRemove = fmt.Sprintf(`
 		http_method                  = "%s"
 		credential_type              = "username_password"
 	}`, vaultCredLibNameOverride,
+	vaultCredLibDesc,
+	vaultCredLibPath,
+	vaultCredLibMethodGet)
+
+var vaultEntraUsernamePasswordMappingOverrideCredLibResource = fmt.Sprintf(`
+resource "boundary_credential_library_vault" "entra_username_password_mapping_override" {
+	name                         = "%s"
+	description                  = "%s"
+	credential_store_id          = boundary_credential_store_vault.example.id
+	path                         = "%s"
+	http_method                  = "%s"
+	credential_type              = "entra_username_password"
+	credential_mapping_overrides = {
+		password_attribute = "alternative_password_label"
+		username_attribute = "alternative_username_label"
+	}
+}`, vaultCredLibNameOverride,
 	vaultCredLibDesc,
 	vaultCredLibPath,
 	vaultCredLibMethodGet)
@@ -252,6 +270,22 @@ func TestAccCredentialLibraryVault(t *testing.T) {
 					resource.TestCheckResourceAttr(vaultCredUsernamePasswordResc, credentialLibraryCredentialMappingOverridesKey+".%", "0"),
 
 					testAccCheckCredentialLibraryResourceExists(provider, vaultCredUsernamePasswordResc),
+				),
+			},
+			importStep(vaultCredResc),
+
+			{
+				Config: testConfig(url, fooOrg(suffix), firstProjectFoo, credStoreRes, vaultCredLibResourceUpdate, vaultEntraUsernamePasswordMappingOverrideCredLibResource),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(vaultCredEntraUsernamePasswordResc, NameKey, vaultCredLibNameOverride),
+					resource.TestCheckResourceAttr(vaultCredEntraUsernamePasswordResc, DescriptionKey, vaultCredLibDesc),
+					resource.TestCheckResourceAttr(vaultCredEntraUsernamePasswordResc, credentialLibraryVaultPathKey, vaultCredLibPath),
+					resource.TestCheckResourceAttr(vaultCredEntraUsernamePasswordResc, credentialLibraryVaultHttpMethodKey, vaultCredLibMethodGet),
+					resource.TestCheckResourceAttr(vaultCredEntraUsernamePasswordResc, credentialLibraryCredentialTypeKey, "entra_username_password"),
+					resource.TestCheckResourceAttr(vaultCredEntraUsernamePasswordResc, "credential_mapping_overrides.password_attribute", "alternative_password_label"),
+					resource.TestCheckResourceAttr(vaultCredEntraUsernamePasswordResc, "credential_mapping_overrides.username_attribute", "alternative_username_label"),
+
+					testAccCheckCredentialLibraryResourceExists(provider, vaultCredEntraUsernamePasswordResc),
 				),
 			},
 			importStep(vaultCredResc),

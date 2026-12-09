@@ -108,6 +108,7 @@ func New() *schema.Provider {
 			"boundary_credential_library_vault_ldap":            resourceCredentialLibraryVaultLdap(),
 			"boundary_credential_store_vault":                   resourceCredentialStoreVault(),
 			"boundary_credential_store_static":                  resourceCredentialStoreStatic(),
+			"boundary_credential_entra_username_password":       resourceCredentialEntraUsernamePassword(),
 			"boundary_credential_username_password":             resourceCredentialUsernamePassword(),
 			"boundary_credential_username_password_domain":      resourceCredentialUsernamePasswordDomain(),
 			"boundary_credential_password":                      resourceCredentialPassword(),

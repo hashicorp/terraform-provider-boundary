@@ -163,3 +163,7 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+replace github.com/hashicorp/boundary-sdk/api => ./internal/boundary-sdk/api
+
+replace github.com/hashicorp/boundary-sdk/sdk => ./internal/boundary-sdk/sdk
