@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 
 	"github.com/hashicorp/boundary-sdk/api"
@@ -211,7 +212,7 @@ func resourceAuthMethodOidc() *schema.Resource {
 				Type:         schema.TypeInt,
 				Optional:     true,
 				Computed:     true,
-				ValidateFunc: validation.IntBetween(1, 65535),
+				ValidateFunc: validation.IntBetween(1, math.MaxUint16),
 			},
 			authmethodOidcInsecureControllerCallbackKey: {
 				Description: "When true, login uses the controller callback instead of a local CLI listener, which is needed for remote or headless logins. New auth methods default to false and existing auth methods are migrated to true.",
@@ -405,7 +406,8 @@ func resourceAuthMethodOidcCreate(ctx context.Context, d *schema.ResourceData, m
 		opts = append(opts, authmethods.WithOidcAuthMethodProviderType(providerType.(string)))
 	}
 
-	// The default port isn't sent so Boundary applies its own default.
+	// CustomizeDiff plans the default port when it's omitted. Only send a port that differs from the default,
+	// so Boundary applies its own default and older Boundary versions without this field still work.
 	if port, ok := d.GetOk(authmethodOidcLoopbackListenerPortKey); ok && port.(int) != authmethodOidcDefaultLoopbackListenerPort {
 		opts = append(opts, authmethods.WithOidcAuthMethodLoopbackListenerPort(uint32(port.(int))))
 	}
