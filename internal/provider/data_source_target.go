@@ -5,7 +5,10 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/hashicorp/boundary/api"
 	"github.com/hashicorp/boundary/api/targets"
@@ -115,16 +118,35 @@ func dataSourceTarget() *schema.Resource {
 	}
 }
 
+// targetNameEqualsFilter builds a filter that matches the target name exactly.
+// The filter grammar has no escape for `"` inside a double-quoted string, so a
+// raw (backtick) string is used unless the name itself contains a backtick.
+func targetNameEqualsFilter(name string) (string, error) {
+	switch {
+	case !strings.Contains(name, "`"):
+		return fmt.Sprintf("\"/item/name\" == `%s`", name), nil
+	case !strings.Contains(name, `"`):
+		return fmt.Sprintf("\"/item/name\" == %s", strconv.Quote(name)), nil
+	default:
+		return "", fmt.Errorf("target name %q cannot contain both a backtick and a double quote", name)
+	}
+}
+
 func dataSourceTargetRead(ctx context.Context, d *schema.ResourceData, meta interface{}) diag.Diagnostics {
 	md := meta.(*metaData)
 
 	name := d.Get(NameKey).(string)
 	scope_id := d.Get(ScopeIdKey).(string)
 
+	filter, err := targetNameEqualsFilter(name)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
 	targ := targets.NewClient(md.client)
 	targetItems, err := targ.List(
 		ctx, scope_id,
-		targets.WithFilter(FilterWithItemNameMatches(name)),
+		targets.WithFilter(filter),
 	)
 	if err != nil {
 		return diag.Errorf("error calling list target: %v", err)
@@ -143,8 +165,7 @@ func dataSourceTargetRead(ctx context.Context, d *schema.ResourceData, meta inte
 	arr, err := targ.Read(ctx, targetList[0].Id)
 	if err != nil {
 		if apiErr := api.AsServerError(err); apiErr != nil && apiErr.Response().StatusCode() == http.StatusNotFound {
-			d.SetId("")
-			return nil
+			return diag.Errorf("target %q (%s) was not found in scope %q", name, targetList[0].Id, scope_id)
 		}
 		return diag.Errorf("error calling read target: %v", err)
 	}

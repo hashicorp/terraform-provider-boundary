@@ -3,6 +3,11 @@
 Canonical reference for changes, improvements, and bugfixes for the Boundary Terraform provider.
 
 ## Next
+
+### New and Improved
+
+* Adds `boundary_target` data source to look up a target by name and scope
+
 ## 1.6.1 (Jul 24th, 2026)
 
 ### New and Improved
